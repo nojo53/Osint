@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090d18" />
+  <title>GPS Location Share</title>
+  <style>
+    :root { color-scheme: dark; --bg:#090d18; --panel:#111a2b; --line:#26334b; --muted:#9aa9c2; --accent:#45d6a0; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; padding:22px; background:radial-gradient(circle at top,#172743 0,#090d18 55%); color:#f4f7ff; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; }
+    .card { width:min(100%,440px); padding:26px; border:1px solid var(--line); border-radius:24px; background:rgba(17,26,43,.96); box-shadow:0 24px 70px #0008; }
+    .top { text-align:center; }
+    .pin { width:76px;height:76px;margin:0 auto 14px;display:grid;place-items:center;border-radius:24px;background:#173c39;color:var(--accent);font-size:38px; }
+    h1 { margin:0 0 8px;font-size:25px; }
+    .intro { margin:0 auto 22px;color:var(--muted);line-height:1.8;font-size:14px; }
+    .status { display:flex;align-items:center;gap:9px;padding:12px 14px;margin-bottom:16px;border:1px solid var(--line);border-radius:13px;color:var(--muted);font-size:13px; }
+    .dot { width:9px;height:9px;border-radius:50%;background:#8793a8; }
+    .dot.active { background:var(--accent);box-shadow:0 0 12px var(--accent); }
+    .details { display:grid;gap:10px;margin:16px 0; }
+    .detail { padding:13px 14px;border:1px solid var(--line);border-radius:13px;background:#0c1423; }
+    .detail small { display:block;color:var(--muted);margin-bottom:5px; }
+    .detail strong { display:block;direction:ltr;text-align:left;overflow-wrap:anywhere;font-size:15px; }
+    button,.map-link { width:100%;display:block;text-align:center;padding:15px 18px;border:0;border-radius:13px;font-size:15px;font-weight:750;text-decoration:none;cursor:pointer; }
+    button:disabled { opacity:.55;cursor:not-allowed; }
+    .primary { background:var(--accent);color:#062219; }
+    .secondary { margin-top:10px;background:#202d43;color:#eef4ff;border:1px solid #34445e; }
+    .map-link { margin-top:10px;background:#172b49;color:#bcd8ff;border:1px solid #2c456b; }
+    .note { margin:16px 0 0;color:var(--muted);font-size:12px;line-height:1.8;text-align:center; }
+    #message { min-height:22px;margin-top:13px;text-align:center;font-size:13px;color:#ffd58a; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <header class="top">
+      <div class="pin" aria-hidden="true">⌖</div>
+      <h1>شوێنی من</h1>
+      <p class="intro">بە ڕەزامەندی خۆت شوێنی ئێستات دیاری بکە و ئەگەر بتەوێت بۆ ئەدمینی Telegram بینێرە.</p>
+    </header>
+
+    <div class="status" role="status"><span id="dot" class="dot"></span><span id="statusText">GPS هێشتا چالاک نەکراوە</span></div>
+
+    <button id="locateBtn" class="primary">📍 Get My Location</button>
+
+    <section class="details" aria-live="polite">
+      <div class="detail"><small>Latitude</small><strong id="latitude">—</strong></div>
+      <div class="detail"><small>Longitude</small><strong id="longitude">—</strong></div>
+      <div class="detail"><small>Accuracy</small><strong id="accuracy">—</strong></div>
+    </section>
+
+    <a id="mapLink" class="map-link" href="#" target="_blank" rel="noopener" hidden>🗺️ Open in Google Maps</a>
+    <button id="shareBtn" class="secondary" disabled>✈️ Share My Location to Telegram</button>
+    <div id="message" role="status"></div>
+    <p class="note">شوێنەکەت تەنها دوای کلیک لە Get My Location و ڕەزامەندی GPS و دوای کلیک لە Share My Location دەنێردرێت. هیچ شوێنێک بە شێوەی بەردەوام چاودێری ناکرێت.</p>
+  </main>
+
+  <script>
+    // Backend endpoint ـەکەت لێرە دابنێ؛ Token لە HTML دانەنێ.
+    const SHARE_ENDPOINT = "/api/share-location";
+    let currentLocation = null;
+
+    const $ = (id) => document.getElementById(id);
+    const locateBtn = $("locateBtn");
+    const shareBtn = $("shareBtn");
+
+    function setMessage(text, isError = false) {
+      $("message").textContent = text;
+      $("message").style.color = isError ? "#ff9b9b" : "#ffd58a";
+    }
+
+    locateBtn.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        setMessage("ئەم وێبگەڕە پشتگیری GPS ناکات.", true);
+        return;
+      }
+      if (!window.isSecureContext) {
+        setMessage("تکایە سایتەکە لە HTTPS یان localhost بکەرەوە.", true);
+        return;
+      }
+
+      locateBtn.disabled = true;
+      setMessage("چاوەڕێی مۆڵەتی GPS و دیاریکردنی شوێن بە...");
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          currentLocation = { latitude, longitude, accuracy };
+          $("latitude").textContent = latitude.toFixed(6);
+          $("longitude").textContent = longitude.toFixed(6);
+          $("accuracy").textContent = `± ${Math.round(accuracy)} meters`;
+          $("dot").classList.add("active");
+          $("statusText").textContent = "شوێن بە سەرکەوتوویی دیاریکرا";
+          const mapUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+          $("mapLink").href = mapUrl;
+          $("mapLink").hidden = false;
+          shareBtn.disabled = false;
+          setMessage("شوێنەکەت ئامادەیە. بۆ ناردن کلیک لە Share بکە.");
+          locateBtn.disabled = false;
+        },
+        (error) => {
+          const messages = {
+            1: "مۆڵەتی GPS ڕەتکرایەوە. لە ڕێکخستنەکانی وێبگەڕ مۆڵەت بدە.",
+            2: "شوێن نەدۆزرایەوە. GPS و Location چالاک بکە.",
+            3: "کاتی دیاریکردنی شوێن تەواو بوو. دووبارە هەوڵ بدەوە."
+          };
+          setMessage(messages[error.code] || "هەڵەیەک لە GPS ڕوویدا.", true);
+          locateBtn.disabled = false;
+        },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+      );
+    });
+
+    shareBtn.addEventListener("click", async () => {
+      if (!currentLocation) return;
+      shareBtn.disabled = true;
+      setMessage("شوێنەکەت بۆ Telegram دەنێردرێت...");
+      try {
+        const response = await fetch(SHARE_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(currentLocation)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "ناردن سەرکەوتوو نەبوو.");
+        setMessage("شوێنەکەت بە سەرکەوتوویی نێردرا.");
+      } catch (error) {
+        setMessage(error.message || "پەیوەندی بە سێرڤەرەوە سەرکەوتوو نەبوو.", true);
+      } finally {
+        shareBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
